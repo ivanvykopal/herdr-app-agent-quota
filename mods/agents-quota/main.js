@@ -225,6 +225,8 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.statusMenu) return statusMenu(t);
     if (props()?.status) return statusBar(this, t);
+    // The subscription-limits footer as a block of its own, for layouts without the Agents list: { "mod": "agents-quota", "props": { "footer": true } }.
+    if (props()?.footer) return v_flex().size_full().bg(t.chrome).overflow_y_scrollbar().child(quotaFooter(this, t, agents()));
     const collapsed = narrow();
     const sort = sortOf();
     let list = agents();
