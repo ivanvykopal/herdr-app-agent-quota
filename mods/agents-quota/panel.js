@@ -20,7 +20,7 @@ const loader = { quota: null, at: 0, busySince: 0 };
 // In the view's `init`: live limits (omp usage, codex app-server), the plugin's cache, and each agent's
 // active model (read from its transcript by folder), reloaded every 10 s into `view.quota`.
 export function initQuota(view, cx) {
-  view.quota = loader.quota ?? { live: new Map(), cache: new Map(), models: new Map(), used: false };
+  view.quota = loader.quota ?? { live: new Map(), cache: new Map(), contexts: new Map(), models: new Map(), used: false };
   view.pinnedOpen = new Set(shared("agentsQuota.open") ?? []); // subscription ids opened in the footer
   view.pinnedPicked = shared("agentsQuota.headline") ?? {}; // subscription id -> pinned headline limit
   view.reloading = false; // a remote machine can answer slowly: never stack reloads on top of each other
