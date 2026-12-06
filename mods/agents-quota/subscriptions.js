@@ -22,6 +22,10 @@ export const SUBSCRIPTIONS = [
     id: "command-code", name: "Command Code", icon: "command-code", tint: true, providers: ["commandcode"],
     card: (q) => q.live.get("commandcode") ?? null,
   },
+  {
+    id: "antigravity", name: "Antigravity", icon: "antigravity", tint: false, providers: ["agy"],
+    card: (q) => q.agy ?? null,
+  },
 ];
 
 // Codex's quota: from its own rollouts (written on every turn) or the herdr-agent-usage cache, whichever

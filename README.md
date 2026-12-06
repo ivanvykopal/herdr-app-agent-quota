@@ -59,6 +59,10 @@ between them is cropped.*
   from `omp usage --json`; skip for cache-only providers) and one entry to `SUBSCRIPTIONS` in
   `subscriptions.js` (name, icon, which card to use). It then appears in the footer by itself.
 
+- **Antigravity** (`agy`) limits come from `agy usage --json` (about 5 s, asked every 5 minutes): Gemini and
+  Claude/GPT model groups, each with a 5h and a weekly (`7d`) limit (`Gem 5h`, `Gem 7d`, `C/G 5h`, `C/G 7d`).
+  A group that has never been used has no reset time and shows no countdown.
+
 | Active model | Under the agent | Counts toward (footer) |
 |---|---|---|
 | Claude Code, `claude-*` | model, `ctx` | Claude Code (Anthropic 5h, 7d, Fable, live) |
@@ -124,6 +128,8 @@ Mods are trusted code. This one:
 
 - runs `omp usage --json` once a minute (omp contacts the Anthropic / Command Code usage endpoints
   itself, and caches for ~5 min);
+- if `~/.gemini/antigravity-cli/` exists, runs `agy usage --json` every 5 minutes (Antigravity contacts its
+  own usage endpoint);
 - if `~/.codex/` exists, runs `codex app-server` once a minute (through `powershell` + `cmd /c` on Windows,
   `sh` elsewhere, with a temporary file from `mktemp` that it deletes) to ask for the Codex limits; Codex
   contacts its usage endpoint itself, and the server exits as soon as it has answered;

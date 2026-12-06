@@ -9,7 +9,7 @@
 
 import * as fs from "fs/promises";
 import { home, readTextFile, exec, hc } from "herdr";
-import { parseReports } from "./reports.js";
+import { parseReports, parseAgyUsage } from "./reports.js";
 import { sessionDirFor, newestTranscript, activeModel, ompTitle, providerOfModel } from "./omp-session.js";
 import { claudeProjectDir, lastClaudeModel, claudeProvider, claudeTitle } from "./claude-session.js";
 import { commandcodeProjectDir, lastCommandcodeModel, commandcodeLastTokens } from "./commandcode-session.js";
@@ -234,6 +234,18 @@ const CODEX_LIVE_PS = "$p = New-Object System.Diagnostics.Process; $s = $p.Start
   + "if ($l.StartsWith('{\"id\":2,')) { $l; break } } } finally { $p.StandardInput.Close(); [void]$p.WaitForExit(5000) }";
 const CODEX_LIVE_SH = 'f=$(mktemp) || exit 1; { printf "%s\\n" "$1" "$2" "$3"; i=0; while [ ! -s "$f" ] && [ $i -lt 100 ]; do sleep 0.2; i=$((i+1)); done; } '
   + '| codex app-server 2>/dev/null | { grep -m1 "^{\\"id\\":2," > "$f"; cat > /dev/null; }; cat "$f"; rm -f "$f"';
+// Antigravity's quota: `agy usage --json`, ~4-8 s, so asked rarely. This computer only.
+const AGY_EVERY_MS = 300000;
+async function fetchAgy() {
+  if (!(await fs.exists(`${homePath()}/.gemini/antigravity-cli`))) return null; // never ran here
+  // The app may have started before agy was installed, so its PATH lacks it: try the installer's folder first.
+  const installed = `${homePath()}/AppData/Local/agy/bin/agy.exe`;
+  const cmd = /^[A-Za-z]:/.test(home()) && (await fs.exists(installed)) ? installed : "agy";
+  const r = await exec(cmd, ["usage", "--json"], { timeout: 30000 });
+  if (r.code !== 0) return null;
+  try { return parseAgyUsage(JSON.parse(r.stdout)); } catch { return null; }
+}
+
 async function fetchCodexLive() {
   if (!(await fs.exists(`${homePath()}/.codex`))) return null; // Codex never ran here
   const r = /^[A-Za-z]:/.test(home())
@@ -344,6 +356,12 @@ export async function loadQuota(prev, targets = []) {
   }
   // Codex's quota: asked live; when that fails, read from its newest rollouts (listed below with the rest).
   let codex = prev?.codex ?? null;
+  let agy = prev?.agy ?? null;
+  let agyAt = prev?.agyAt ?? 0;
+  if (Date.now() - agyAt >= AGY_EVERY_MS) {
+    agyAt = Date.now();
+    try { agy = (await fetchAgy()) ?? agy; } catch { /* agy missing or offline: keep the last reading */ }
+  }
   let codexAt = prev?.codexAt ?? 0;
   let codexFresh = null, codexRollouts = null;
   if (Date.now() - codexAt >= LIVE_EVERY_MS) {
@@ -378,7 +396,7 @@ export async function loadQuota(prev, targets = []) {
     const resolved = await resolveGroup(members[0].kind, members[0].cwd, machine, members, fileCache, root, candsOf(machine, root));
     for (const m of members) models.set(m.address, { ...resolved.get(m.address), status: m.status, at: Date.now() });
   }
-  return { live, liveRemote, liveAt, codex, codexAt, windows, windowsAt, fileCache, homes, models, ...(await loadCache()) };
+  return { live, liveRemote, liveAt, codex, codexAt, agy, agyAt, windows, windowsAt, fileCache, homes, models, ...(await loadCache()) };
 }
 
 // The program key the app reports -> the key the quota sources use.
@@ -426,7 +444,7 @@ export function agentQuota(q, agent) {
   if (machine) return null;
   const raw = agent.program?.key ?? agent.app;
   const key = ALIAS[raw] ?? raw;
-  const card = q.live.get(key) ?? q.cache.get(key) ?? null;
+  const card = key === "agy" ? q.agy : (q.live.get(key) ?? q.cache.get(key) ?? null);
   return card ? { model: null, card, note: null, context: null, limits: true } : null;
 }
 

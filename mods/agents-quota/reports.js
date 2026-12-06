@@ -33,3 +33,25 @@ export function parseReports(json) {
   }
   return cards;
 }
+
+// `agy usage --json` (Antigravity CLI) -> one card. Buckets are grouped by model family; each reports the
+// fraction remaining and a reset time (the epoch, 1970, means the bucket is unused: no countdown).
+const AGY_GROUPS = { "Gemini Models": "Gem", "Claude and GPT models": "C/G" };
+const AGY_WINDOWS = { "5h": "5h", weekly: "7d" };
+
+export function parseAgyUsage(json) {
+  const windows = [];
+  for (const g of Array.isArray(json?.command?.data?.groups) ? json.command.data.groups : []) {
+    const prefix = AGY_GROUPS[g.name];
+    if (!prefix) continue;
+    for (const b of g.buckets ?? []) {
+      const win = AGY_WINDOWS[b.window];
+      const rem = num(b.remaining_fraction);
+      if (!win || rem === null) continue;
+      const remaining = Math.max(0, Math.min(100, rem * 100));
+      const ms = Date.parse(b.reset_time);
+      windows.push({ label: `${prefix} ${win}`, used: 100 - remaining, remaining, resets: Number.isFinite(ms) && ms > 86400000 ? ms / 1000 : null });
+    }
+  }
+  return windows.length ? { provider: "agy", windows, fetched: Date.now() / 1000 } : null;
+}
