@@ -12,8 +12,8 @@ between them is cropped.*
 - **Follows the active model.** Under a Claude Code, omp, Command Code or Codex agent: its model and how
   full its context is. An agent on an API or gateway model (a cluster, LM Studio, `glm-*`, `kimi-*`, ...)
   also says `no subscription quota`, because no subscription's limits apply to it. The limits themselves
-  live in the footer and status bar, not under each agent; only an agent whose model the mod can't read
-  (another program with a subscription) still shows that subscription's limits under its row.
+  live in the footer and status bar, not under each agent (Antigravity included); only an agent on another
+  machine shows its machine's limits under its row, since the footer is this computer's.
 - **Live numbers** come from [`omp usage --json`](https://github.com/can1357/oh-my-pi): Anthropic 5h, 7d
   and the separate 7d **Fable** limit, and Command Code 5h, 7d and credit balance. **Codex** limits are
   asked of `codex app-server` once a minute (`account/rateLimits/read`, the same call the Codex apps use);

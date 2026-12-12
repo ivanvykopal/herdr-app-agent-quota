@@ -32,7 +32,7 @@ function line(t, name, shownPct, remaining, tail, dim) {
   else if (remaining < 15) color = t.ansi1;
   else if (remaining < 40) color = t.ansi3;
   return h_flex().h(15).flex_none().items_center().gap(6)
-    .child(div().w(32).text_size(10.5).text_color(t.dim).child(name))
+    .child(div().w(32).flex_none().truncate().text_size(10.5).text_color(t.dim).child(name))
     .child(gauge(t, shownPct, color))
     .child(div().w(30).text_size(10.5).text_color(dim ? t.dim : t.muted).child(`${Math.round(shownPct)}%`))
     .child(div().w(38).text_size(10).text_color(t.dim).child(tail ?? ""));
@@ -42,7 +42,7 @@ function line(t, name, shownPct, remaining, tail, dim) {
 // number (the plugin shows N/A too) rather than a wrong one.
 function expiredLine(t, name) {
   return h_flex().h(15).flex_none().items_center().gap(6)
-    .child(div().w(32).text_size(10.5).text_color(t.dim).child(name))
+    .child(div().w(32).flex_none().truncate().text_size(10.5).text_color(t.dim).child(name))
     .child(gauge(t, 0, t.dim))
     .child(div().w(30).text_size(10.5).text_color(t.dim).child("n/a"))
     .child(div().w(38).text_size(10).text_color(t.dim).child("reset"));
@@ -85,9 +85,9 @@ export function quotaBlock(t, info, used) {
   const rows = [];
   if (info.model !== null || info.note) rows.push(modelLine(t, info.model, info.note, info.cost));
   if (info.context) rows.push(contextLine(t, info.context));
-  // Limits under an agent only where nothing else shows them (`limits`): an agent whose model the mod can't
-  // read (a program without a transcript reader), or one on another machine (its machine's own logins; the
-  // footer and status bar are this computer's). Otherwise the row keeps to model and context.
+  // Limits under an agent only where nothing else shows them (`limits`): an agent on another machine (its
+  // machine's own logins; the footer and status bar are this computer's). Local agents' limits, Antigravity
+  // included, live in the footer and status bar only.
   const card = info.limits ? info.card : null;
   if (card) {
     const stale = card.fetched !== null && now - card.fetched > STALE_S;

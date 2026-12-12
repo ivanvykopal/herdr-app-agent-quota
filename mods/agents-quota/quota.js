@@ -445,7 +445,8 @@ export function agentQuota(q, agent) {
   const raw = agent.program?.key ?? agent.app;
   const key = ALIAS[raw] ?? raw;
   const card = key === "agy" ? q.agy : (q.live.get(key) ?? q.cache.get(key) ?? null);
-  return card ? { model: null, card, note: null, context: null, limits: true } : null;
+  // Its limits live in the footer and status bar; the card only ranks its subscription first there.
+  return card ? { model: null, card, note: null, context: null, limits: false } : null;
 }
 
 // Providers a subscription can cover: an agent's cost on them is shown as an estimate ("≈$8.90").
