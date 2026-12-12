@@ -18,6 +18,7 @@ import { assignTranscripts } from "./assign.js";
 import { codexCard } from "./subscriptions.js";
 import { ompCost, claudeCost, commandcodeCost, fmtCost } from "./cost.js";
 import { ompLastTokens, claudeLastTokens, parseModelCatalog, catalogWindow, contextOf } from "./context.js";
+import { agyCandidates, agyReadPs, parseAgyRows } from "./agy-session.js";
 
 const LIVE_EVERY_MS = 60000; // omp caches usage for 5 min itself
 const MODEL_EVERY_MS = 30000;
@@ -246,6 +247,40 @@ async function fetchAgy() {
   try { return parseAgyUsage(JSON.parse(r.stdout)); } catch { return null; }
 }
 
+// Antigravity agents' model and context (see agy-session.js), this computer only, Windows only (its
+// conversations are SQLite, read through Windows' own winsqlite3). `groups` are [{ members }] of one folder
+// each; agents sharing a folder get a conversation each, as transcripts are assigned (see assign.js).
+// -> Map(address -> { model, tokens, window, pct, cost, sessionId }).
+async function resolveAgy(groups) {
+  const out = new Map();
+  if (!groups.length || !/^[A-Za-z]:/.test(home())) return out;
+  const dir = `${homePath()}/.gemini/antigravity-cli`;
+  const json = async (f) => { try { return JSON.parse((await readTextFile(`${dir}/cache/${f}`)) ?? "null"); } catch { return null; } };
+  const meta = await json("conversation_metadata.json"), last = await json("last_conversations.json");
+  const byGroup = groups.map((g) => agyCandidates(meta, last, g.members[0].cwd));
+  const ids = [...new Set(byGroup.flatMap((c) => c.map((x) => x.id)))];
+  if (!ids.length) return out;
+  const r = await exec("powershell", ["-NoProfile", "-Command", agyReadPs(`${dir}/conversations`, ids)], { timeout: 30000 });
+  if (r.code !== 0) return out;
+  const rows = parseAgyRows(r.stdout);
+  for (const [i, { members }] of groups.entries()) {
+    const cands = byGroup[i].filter((c) => rows.has(c.id)).map((c) => ({ file: c.id, mtimeMs: rows.get(c.id).mtimeMs, title: c.title }));
+    const metas = [];
+    for (const m of members) metas.push(await agentMeta(m.address));
+    const assigned = assignTranscripts(
+      members.map((m, j) => ({ id: m.address, working: m.status === "working", statusMs: metas[j].statusMs ?? null, createdMs: metas[j].createdMs ?? null, paneTitle: metas[j].title ?? "" })),
+      cands,
+      Date.now(),
+    );
+    for (const m of members) {
+      const c = assigned.get(m.address);
+      const row = c ? rows.get(c.file) : null;
+      if (row) out.set(m.address, { model: row.model, tokens: row.tokens, window: row.window, pct: null, cost: null, sessionId: c.file });
+    }
+  }
+  return out;
+}
+
 async function fetchCodexLive() {
   if (!(await fs.exists(`${homePath()}/.codex`))) return null; // Codex never ran here
   const r = /^[A-Za-z]:/.test(home())
@@ -302,13 +337,14 @@ export const modelKind = (agent) => {
   if (k === "omp") return "omp";
   if (k === "command-code" || k === "commandcode") return "commandcode";
   if (k === "codex") return "codex";
+  if (k === "antigravity" || k === "agy") return "agy";
   return k === "claude" || k === "claude-code" ? "claude" : null;
 };
 
 // -> { live, liveRemote: Map<machine, { cards, at }>, cache, codex, codexAt, contexts, used, liveAt, windows, windowsAt,
 // fileCache, homes, models: Map<agent address, {model, tokens, pct, cost, sessionId, status, at}> }. `prev` is the last
 // result, so live readings, the model catalog and transcript lookups are reused between asks; `targets` are
-// { kind, cwd, address, status } of the omp / Claude Code / Command Code / Codex agents on screen, on this computer or another
+// { kind, cwd, address, status } of the omp / Claude Code / Command Code / Codex / Antigravity agents on screen, on this computer or another
 // machine (address `machine/t7`). Agents sharing a folder are told apart (see assign.js).
 export async function loadQuota(prev, targets = []) {
   let live = prev?.live ?? new Map();
@@ -342,6 +378,7 @@ export async function loadQuota(prev, targets = []) {
   }
   const models = new Map();
   const due = []; // groups to redo, with their transcript folder
+  const agyDue = []; // Antigravity groups to redo: no transcript folder, see resolveAgy
   for (const members of groups.values()) {
     // Redo a group when any member is new, changed status (its transcript just got written) or aged out.
     const fresh = members.every((m) => {
@@ -351,6 +388,7 @@ export async function loadQuota(prev, targets = []) {
     if (fresh) { for (const m of members) models.set(m.address, prev.models.get(m.address)); continue; }
     const { kind, cwd } = members[0];
     const machine = machineOf(members[0].address);
+    if (kind === "agy") { if (!machine) agyDue.push({ members }); continue; }
     const h = await homeOf(machine, homes);
     due.push({ members, machine, root: h ? await SPECS[kind].root(cwd, h, machine) : null });
   }
@@ -396,11 +434,18 @@ export async function loadQuota(prev, targets = []) {
     const resolved = await resolveGroup(members[0].kind, members[0].cwd, machine, members, fileCache, root, candsOf(machine, root));
     for (const m of members) models.set(m.address, { ...resolved.get(m.address), status: m.status, at: Date.now() });
   }
+  if (agyDue.length) {
+    let resolved = new Map();
+    try { resolved = await resolveAgy(agyDue); } catch { /* unreadable: no model this time */ }
+    for (const { members } of agyDue) {
+      for (const m of members) models.set(m.address, { model: null, tokens: null, window: null, pct: null, cost: null, sessionId: null, ...resolved.get(m.address), status: m.status, at: Date.now() });
+    }
+  }
   return { live, liveRemote, liveAt, codex, codexAt, agy, agyAt, windows, windowsAt, fileCache, homes, models, ...(await loadCache()) };
 }
 
 // The program key the app reports -> the key the quota sources use.
-const ALIAS = { "claude-code": "claude", "command-code": "commandcode", antigravity: "agy" };
+const ALIAS = { "claude-code": "claude", "command-code": "commandcode" };
 
 // What to show under an agent: { model, card, note, context } or null. Each agent has its own transcript
 // (see assign.js). card is null when the active model isn't covered by a subscription we can read. context
@@ -412,6 +457,15 @@ export function agentQuota(q, agent) {
   const live = machine ? (q.liveRemote?.get(machine)?.cards ?? new Map()) : q.live;
   const cache = machine ? new Map() : q.cache;
   const kind = modelKind(agent);
+  if (kind === "agy") {
+    // Its limits live in the footer and status bar; the card only ranks its subscription first there.
+    if (machine) return null;
+    const entry = q.models.get(agent.address);
+    const model = entry?.model ?? null;
+    const context = contextOf({ tokens: entry?.tokens ?? null, window: entry?.window ?? null, cachedPct: null });
+    const card = q.agy ?? null;
+    return model || context || card ? { model, card, note: null, context, cost: null, limits: false } : null;
+  }
   if (kind) {
     const entry = q.models.get(agent.address);
     const model = entry?.model ?? null;
@@ -444,7 +498,7 @@ export function agentQuota(q, agent) {
   if (machine) return null;
   const raw = agent.program?.key ?? agent.app;
   const key = ALIAS[raw] ?? raw;
-  const card = key === "agy" ? q.agy : (q.live.get(key) ?? q.cache.get(key) ?? null);
+  const card = q.live.get(key) ?? q.cache.get(key) ?? null;
   // Its limits live in the footer and status bar; the card only ranks its subscription first there.
   return card ? { model: null, card, note: null, context: null, limits: false } : null;
 }

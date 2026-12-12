@@ -158,11 +158,13 @@ and then advance the base and `mod.json` `cloned_from.version`. Don't restyle up
 Which quota an active model gets: `claude-*` (Claude Code) or `anthropic/*` (omp) -> live Anthropic card;
 `commandcode/*` (omp) or the `commandcode` CLI -> live Command Code card; `openai-codex/*` -> Codex, live from
 `codex app-server`, else its rollouts or the herdr-agent-usage plugin cache (newest wins); everything else ->
-model name + note.
+model name + note. Antigravity agents: their own model and context, no quota under the row (footer only).
 
 Reads and runs (tell the person before installing): `exec("omp", ["usage","--json"])`;
 `exec("powershell", ["-NoProfile","-Command", "<Get-ChildItem of every due folder>"])` on Windows,
 `sh -c '<ls -t + stat of every due folder>'` elsewhere (one call per refresh); `codex app-server`;
+`agy usage --json`; with an Antigravity agent on screen (Windows), `powershell` reading its conversations'
+SQLite files read-only through `winsqlite3.dll` (`agy-session.js`: model, prompt tokens, window);
 `fs/promises` `exists`/`readdir`/`readFile` of transcripts and of
 `<home>/AppData/Local/herdr/plugins/herdr-agent-usage/` (Linux/macOS equivalents are tried);
 `readTextFile` of that folder's JSON and `quota-percent`. No network of its own, no writes. Herdr API used:

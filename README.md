@@ -9,7 +9,7 @@ model and context use directly under the agent in the Agents list, and your subs
 *An agent with its model and context gauge (`ctx`), and the subscriptions footer below it. The empty space
 between them is cropped.*
 
-- **Follows the active model.** Under a Claude Code, omp, Command Code or Codex agent: its model and how
+- **Follows the active model.** Under a Claude Code, omp, Command Code, Codex or Antigravity agent: its model and how
   full its context is. An agent on an API or gateway model (a cluster, LM Studio, `glm-*`, `kimi-*`, ...)
   also says `no subscription quota`, because no subscription's limits apply to it. The limits themselves
   live in the footer and status bar, not under each agent (Antigravity included); only an agent on another
@@ -61,7 +61,9 @@ between them is cropped.*
 
 - **Antigravity** (`agy`) limits come from `agy usage --json` (about 5 s, asked every 5 minutes): Gemini and
   Claude/GPT model groups, each with a 5h and a weekly (`7d`) limit (`Gem 5h`, `Gem 7d`, `C/G 5h`, `C/G 7d`).
-  A group that has never been used has no reset time and shows no countdown.
+  A group that has never been used has no reset time and shows no countdown. Under an Antigravity agent: its
+  model (`Gemini 4 Neon (Medium)`) and `ctx`, the prompt size and context window the CLI itself recorded for
+  its latest model call (Windows only; read from the conversation's SQLite file).
 
 | Active model | Under the agent | Counts toward (footer) |
 |---|---|---|
@@ -72,6 +74,7 @@ between them is cropped.*
 | omp, `openai-codex/...` | model, `ctx` | Codex, from its rollouts or the optional plugin cache (see below) |
 | Codex | model, `ctx` | Codex, from its rollouts or the optional plugin cache |
 | omp, any other provider | model, `ctx`, `no subscription quota` | nothing |
+| Antigravity (Windows) | model, `ctx` | Antigravity (Gemini and Claude/GPT 5h, 7d) |
 | model not known yet, or a folder outside your home | nothing | |
 
 ## Requirements
@@ -136,6 +139,10 @@ Mods are trusted code. This one:
 - runs one `powershell` (Windows) or `sh` + `ls` (macOS / Linux) per refresh, at most every ~30 s per
   agent folder and once for all of them, to list the newest session transcripts by file time (the mod
   API has no file times), plus the newest Codex rollouts when the Codex query fails;
+- with an Antigravity agent on screen (Windows), runs one `powershell` per refresh (same ~30 s pace) that
+  opens up to 8 of that folder's conversations under `~/.gemini/antigravity-cli/conversations/` read-only
+  through Windows' own `winsqlite3.dll` and prints only each one's model name, prompt tokens and context
+  window; the folder and title of each conversation come from the CLI's `cache/` JSON files;
 - reads session transcripts under `~/.omp/agent/sessions/`, `~/.claude/projects/`,
   `~/.commandcode/projects/` and `~/.codex/sessions/` (the 24 newest uncompressed rollouts; only the folder,
   model name, title, token counts and Codex's `rate_limits` are used), and, if present, the
